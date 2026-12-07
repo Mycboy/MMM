@@ -14,7 +14,9 @@ import {
   getReferenceImageBlob,
   saveReferenceImageBlob,
 } from '../../services/referenceImageStorage';
+import { resolveGeneratedImageUrl } from '../../services/imageGenerationService';
 import { formatFileSize } from '../../services/documentParser';
+import CharacterReferenceStudio from './CharacterReferenceStudio';
 
 const ACCEPTED_IMAGE_TYPES = new Set([
   'image/png',
@@ -33,6 +35,8 @@ function ReferenceImageCard({
   const [notesDraft, setNotesDraft] = useState(image.notes || '');
 
   useEffect(() => {
+    if (image.imageUrl) return undefined;
+
     let active = true;
     let objectUrl = null;
 
@@ -52,14 +56,18 @@ function ReferenceImageCard({
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [image.imageId]);
+  }, [image.imageId, image.imageUrl]);
+
+  const effectivePreviewUrl = image.imageUrl
+    ? resolveGeneratedImageUrl(image.imageUrl)
+    : previewUrl;
 
   return (
     <article className="flex flex-col overflow-hidden rounded-lg border border-[#292E39] bg-[#11141B]">
       <div className="relative h-48 w-full overflow-hidden border-b border-[#292E39] bg-[#0D0F14] flex items-center justify-center">
-        {previewUrl ? (
+        {effectivePreviewUrl ? (
           <img
-            src={previewUrl}
+            src={effectivePreviewUrl}
             alt={`${image.label} — ${image.fileName}`}
             className="h-full w-full object-contain"
           />
@@ -152,10 +160,17 @@ function ReferenceImageCard({
 
 export default function ReferenceImagesPanel({
   projectId,
+  storyId,
+  format = 'Manga',
   character,
   onAddImageMeta,
   onUpdateImageMeta,
   onRemoveImage,
+  onVersionsRecorded,
+  onApproveDesignVersion,
+  onRejectDesignVersion,
+  onSetPrimaryApprovedReference,
+  onJumpToProfileTab,
 }) {
   const [selectedLabel, setSelectedLabel] = useState('Front View');
   const [isUploading, setIsUploading] = useState(false);
@@ -205,14 +220,26 @@ export default function ReferenceImagesPanel({
   const images = character.referenceImages || [];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
+      <CharacterReferenceStudio
+        projectId={projectId}
+        storyId={storyId}
+        format={format}
+        character={character}
+        onVersionsRecorded={onVersionsRecorded}
+        onApproveVersion={onApproveDesignVersion}
+        onRejectVersion={onRejectDesignVersion}
+        onSetPrimaryImage={onSetPrimaryApprovedReference}
+        onJumpToProfileTab={onJumpToProfileTab}
+      />
+
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#292E39] bg-[#11141B] p-4">
         <div className="space-y-0.5">
           <h4 className="text-sm font-semibold text-[#F5F5F7]">
-            Character Reference Images
+            Approved Character Reference Images ({images.filter((img) => img.approved !== false).length})
           </h4>
           <p className="text-xs text-[#9CA3AF]">
-            Upload manual reference sheets or visual sketches (stored locally in IndexedDB). AI reference-sheet generation will connect separately in a future phase.
+            Approved AI character sheets and manual reference uploads below are used directly by panel artwork generation.
           </p>
         </div>
 

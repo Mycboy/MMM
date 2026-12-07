@@ -345,9 +345,12 @@ function WorkspaceContent({
       {/* Active Workspace Tab */}
       {activeTab === 'characters' ? (
         <CharacterBibleDashboard
-          key={`bible-${project.id}-${bibleVersion}`}
+          key={`bible-${project.id}-${bibleVersion}-${searchParams.get('character') || ''}-${searchParams.get('section') || ''}`}
           projectId={project.id}
           story={story}
+          format={project.format}
+          initialCharacterId={searchParams.get('character')}
+          initialSection={searchParams.get('section') || 'identity'}
         />
       ) : activeTab === 'storyboard' ? (
         <StoryboardDashboard
@@ -365,6 +368,14 @@ function WorkspaceContent({
           project={project}
           story={story}
           initialFocusPanelId={searchParams.get('panel')}
+          onOpenCharacterReference={(characterId) =>
+            setActiveTab(
+              'characters',
+              characterId
+                ? { character: characterId, section: 'references' }
+                : {},
+            )
+          }
         />
       ) : !story || isReplacing ? (
         <StoryUploader

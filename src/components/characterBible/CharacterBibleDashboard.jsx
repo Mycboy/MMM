@@ -11,13 +11,17 @@ import {
   APPROVAL_STATUSES,
   NOT_ESTABLISHED,
   addCharacterReferenceImage,
+  approveCharacterDesignVersion,
   createManualCharacter,
   deleteCharacterProfile,
   getFieldValue,
+  recordGeneratedCharacterDesignVersions,
+  rejectCharacterDesignVersion,
   removeCharacterReferenceImage,
   resetFieldToAiValue,
   resolveFieldConflict,
   setCharacterApproval,
+  setPrimaryApprovedReference,
   syncCharactersFromAnalysis,
   updateCharacterProfile,
   updateCharacterReferenceImage,
@@ -38,7 +42,13 @@ function parseChapterOrderHint(firstAppearance) {
   return Number.MAX_SAFE_INTEGER - 2;
 }
 
-export default function CharacterBibleDashboard({ projectId, story }) {
+export default function CharacterBibleDashboard({
+  projectId,
+  story,
+  format = 'Manga',
+  initialCharacterId = null,
+  initialSection = 'identity',
+}) {
   const [characters, setCharacters] = useState(() => {
     const analysis = story
       ? getProjectAnalysis(projectId, story.storyId)
@@ -51,7 +61,9 @@ export default function CharacterBibleDashboard({ projectId, story }) {
     );
   });
 
-  const [selectedCharacterId, setSelectedCharacterId] = useState(null);
+  const [selectedCharacterId, setSelectedCharacterId] = useState(
+    () => initialCharacterId || null,
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
   const [sortBy, setSortBy] = useState('alpha-asc');
@@ -217,6 +229,43 @@ export default function CharacterBibleDashboard({ projectId, story }) {
     setCharacters(nextList);
   };
 
+  const handleRecordDesignVersions = (characterId, versions) => {
+    const { characters: nextList } = recordGeneratedCharacterDesignVersions(
+      projectId,
+      characterId,
+      versions,
+    );
+    setCharacters(nextList);
+  };
+
+  const handleApproveDesignVersion = (characterId, versionId, options) => {
+    const { characters: nextList } = approveCharacterDesignVersion(
+      projectId,
+      characterId,
+      versionId,
+      options,
+    );
+    setCharacters(nextList);
+  };
+
+  const handleRejectDesignVersion = (characterId, versionId) => {
+    const { characters: nextList } = rejectCharacterDesignVersion(
+      projectId,
+      characterId,
+      versionId,
+    );
+    setCharacters(nextList);
+  };
+
+  const handleSetPrimaryApprovedReference = (characterId, imageId) => {
+    const { characters: nextList } = setPrimaryApprovedReference(
+      projectId,
+      characterId,
+      imageId,
+    );
+    setCharacters(nextList);
+  };
+
   const handleConfirmDelete = async () => {
     if (!characterToDelete) return;
     const deletedId = characterToDelete.id;
@@ -234,7 +283,14 @@ export default function CharacterBibleDashboard({ projectId, story }) {
         <CharacterProfileEditor
           key={selectedCharacter.id}
           projectId={projectId}
+          storyId={story?.storyId || null}
+          format={format}
           character={selectedCharacter}
+          initialSection={
+            selectedCharacter.id === initialCharacterId
+              ? initialSection
+              : 'identity'
+          }
           onBack={() => setSelectedCharacterId(null)}
           onSaveProfile={handleSaveProfile}
           onResolveConflict={handleResolveConflict}
@@ -244,6 +300,10 @@ export default function CharacterBibleDashboard({ projectId, story }) {
           onAddImageMeta={handleAddImageMeta}
           onUpdateImageMeta={handleUpdateImageMeta}
           onRemoveImage={handleRemoveImage}
+          onRecordDesignVersions={handleRecordDesignVersions}
+          onApproveDesignVersion={handleApproveDesignVersion}
+          onRejectDesignVersion={handleRejectDesignVersion}
+          onSetPrimaryApprovedReference={handleSetPrimaryApprovedReference}
         />
 
         {characterToDelete && (

@@ -5,6 +5,7 @@ import {
   getProjectGenerationQueue,
   getStoredGeneratedImage,
   postCancelJob,
+  postEnqueueCharacterReference,
   postEnqueueGeneration,
   postPauseProjectQueue,
   postResumeProjectQueue,
@@ -15,6 +16,7 @@ const router = Router();
 
 router.get('/health', getImageHealth);
 router.post('/generate', postEnqueueGeneration);
+router.post('/character-reference', postEnqueueCharacterReference);
 router.get('/queue/:projectId', getProjectGenerationQueue);
 router.post('/queue/:projectId/pause', postPauseProjectQueue);
 router.post('/queue/:projectId/resume', postResumeProjectQueue);

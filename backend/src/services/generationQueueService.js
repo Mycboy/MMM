@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { executePanelArtworkGeneration } from './imageGenerationService.js';
+import { executeCharacterReferenceGeneration } from './characterReferenceService.js';
 
 export const JOB_STATUSES = {
   PENDING: 'pending',
@@ -31,11 +32,14 @@ export function createGenerationQueueService({
 
   const getPublicJob = (job) => ({
     jobId: job.jobId,
+    jobType: job.jobType || 'panel',
     projectId: job.projectId,
     storyId: job.storyId,
     chapterId: job.chapterId,
     sceneId: job.sceneId,
     panelId: job.panelId,
+    characterId: job.characterId || null,
+    viewType: job.viewType || null,
     sequenceNumber: job.sequenceNumber,
     status: job.status,
     attempts: job.attempts,
@@ -78,7 +82,8 @@ export function createGenerationQueueService({
       job.attempts = attempt + 1;
 
       try {
-        const versions = await executor(job.payload);
+        const runFn = job.executor || executor;
+        const versions = await runFn(job.payload);
         if (job.status === JOB_STATUSES.CANCELLED) {
           return;
         }
@@ -271,8 +276,87 @@ export function createGenerationQueueService({
     projectPaused.delete(projectId);
   };
 
+  const enqueueCharacterReferenceJob = (
+    input,
+    customExecutor = executeCharacterReferenceGeneration,
+  ) => {
+    const { projectId, storyId, character, viewType } = input;
+    const dedupeKey = `${character.characterId}:${viewType}`;
+
+    const activeJobsForProject = Array.from(jobsById.values()).filter(
+      (job) =>
+        job.projectId === projectId &&
+        (job.status === JOB_STATUSES.PENDING ||
+          job.status === JOB_STATUSES.QUEUED ||
+          job.status === JOB_STATUSES.GENERATING),
+    );
+
+    if (activeJobsForProject.length >= 12) {
+      const err = new Error(
+        'Generation queue limit reached (12 active jobs max). Wait for current jobs to finish or cancel queued jobs.',
+      );
+      err.statusCode = 400;
+      err.code = 'GENERATION_LIMIT_EXCEEDED';
+      throw err;
+    }
+
+    const duplicate = activeJobsForProject.find(
+      (job) =>
+        job.jobType === 'character-reference' &&
+        `${job.characterId}:${job.viewType}` === dedupeKey,
+    );
+
+    if (duplicate) {
+      return {
+        enqueued: [],
+        skipped: [
+          {
+            characterId: character.characterId,
+            viewType,
+            reason: 'already_queued',
+            jobId: duplicate.jobId,
+          },
+        ],
+        paused: Boolean(projectPaused.get(projectId)),
+      };
+    }
+
+    const now = new Date().toISOString();
+    const jobId = `job_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+    const job = {
+      jobId,
+      jobType: 'character-reference',
+      projectId,
+      storyId: storyId || '',
+      chapterId: 'character-bible',
+      sceneId: viewType,
+      panelId: character.characterId,
+      characterId: character.characterId,
+      viewType,
+      sequenceNumber: 1,
+      status: JOB_STATUSES.QUEUED,
+      attempts: 0,
+      error: null,
+      versions: [],
+      createdAt: now,
+      updatedAt: now,
+      executor: customExecutor,
+      payload: input,
+    };
+
+    jobsById.set(jobId, job);
+    processNext();
+
+    return {
+      enqueued: [getPublicJob(job)],
+      skipped: [],
+      paused: Boolean(projectPaused.get(projectId)),
+    };
+  };
+
   return {
     enqueueBatch,
+    enqueueCharacterReferenceJob,
     getProjectQueue,
     pauseProjectQueue,
     resumeProjectQueue,

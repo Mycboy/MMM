@@ -17,6 +17,7 @@ export const APPROVAL_STATUSES = {
 };
 
 export const REFERENCE_IMAGE_LABELS = [
+  'Initial Design',
   'Front View',
   'Side View',
   'Back View',
@@ -292,8 +293,15 @@ function normalizeStoredCharacter(raw, projectId) {
       ? raw.sourcePassages
       : [],
     referenceImages: Array.isArray(raw.referenceImages)
-      ? raw.referenceImages
+      ? raw.referenceImages.map((img) => ({
+          ...img,
+          approved: img?.approved !== false,
+        }))
       : [],
+    designVersions: Array.isArray(raw.designVersions)
+      ? raw.designVersions
+      : [],
+    approvedDesignId: raw.approvedDesignId || null,
     approvalStatus,
     createdAt: raw.createdAt || new Date().toISOString(),
     updatedAt: raw.updatedAt || new Date().toISOString(),
@@ -524,6 +532,8 @@ export function syncCharactersFromAnalysis(
           ? [extractedChar.sourcePassage]
           : [],
         referenceImages: [],
+        designVersions: [],
+        approvedDesignId: null,
         approvalStatus: APPROVAL_STATUSES.DRAFT,
         createdAt: now,
         updatedAt: now,
@@ -660,6 +670,8 @@ export function createManualCharacter(
     appearances: { chapters: [], scenes: [] },
     sourcePassages: [],
     referenceImages: [],
+    designVersions: [],
+    approvedDesignId: null,
     approvalStatus: APPROVAL_STATUSES.DRAFT,
     createdAt: now,
     updatedAt: now,
@@ -847,6 +859,7 @@ export async function addCharacterReferenceImage(
     label,
     notes: notes.trim(),
     isPrimary: isFirst,
+    approved: true,
     source: 'manual',
     createdAt: new Date().toISOString(),
   };
@@ -929,6 +942,266 @@ export async function removeCharacterReferenceImage(
   return { character: updatedChar, characters: nextList };
 }
 
+export function getMissingCharacterVisualDetails(character) {
+  if (!character) return [];
+  const checks = [
+    { key: 'hairColor', label: 'Hair Colour', importance: 'important' },
+    {
+      key: 'hairLengthAndStyle',
+      label: 'Hair Length & Hairstyle',
+      importance: 'important',
+    },
+    {
+      key: 'eyeShapeAndColor',
+      label: 'Eye Shape & Colour',
+      importance: 'important',
+    },
+    { key: 'defaultOutfit', label: 'Default Outfit', importance: 'important' },
+    { key: 'faceShape', label: 'Face Shape', importance: 'optional' },
+    {
+      key: 'bodyTypeAndHeight',
+      label: 'Body Type & Height',
+      importance: 'optional',
+    },
+    {
+      key: 'distinctiveFeatures',
+      label: 'Distinctive Features',
+      importance: 'optional',
+    },
+  ];
+
+  return checks.filter((item) => {
+    const val = getFieldValue(character, item.key);
+    return !isEstablishedValue(val);
+  });
+}
+
+export function recordGeneratedCharacterDesignVersions(
+  projectId,
+  characterId,
+  incomingVersions = [],
+) {
+  const existing = getCharacterBible(projectId);
+  const target = existing.find((c) => c.id === characterId);
+  if (!target) {
+    throw new Error('Character profile not found.');
+  }
+
+  const normalizedIncoming = (
+    Array.isArray(incomingVersions) ? incomingVersions : []
+  ).filter((v) => v && v.versionId && v.imageId);
+
+  if (normalizedIncoming.length === 0) {
+    return { character: target, characters: existing };
+  }
+
+  const prevVersions = Array.isArray(target.designVersions)
+    ? target.designVersions
+    : [];
+  const existingIds = new Set(prevVersions.map((v) => v.versionId));
+  const additions = normalizedIncoming.filter(
+    (v) => !existingIds.has(v.versionId),
+  );
+
+  if (additions.length === 0) {
+    return { character: target, characters: existing };
+  }
+
+  const nextVersions = [...additions, ...prevVersions];
+  const updatedChar = {
+    ...target,
+    designVersions: nextVersions,
+    updatedAt: new Date().toISOString(),
+  };
+
+  const nextList = existing.map((c) => (c.id === characterId ? updatedChar : c));
+  saveCharacterBible(projectId, nextList, target.storyId);
+  return { character: updatedChar, characters: nextList };
+}
+
+export function approveCharacterDesignVersion(
+  projectId,
+  characterId,
+  versionId,
+  { setAsPrimary = false } = {},
+) {
+  const existing = getCharacterBible(projectId);
+  const target = existing.find((c) => c.id === characterId);
+  if (!target) {
+    throw new Error('Character profile not found.');
+  }
+
+  const versions = Array.isArray(target.designVersions)
+    ? target.designVersions
+    : [];
+  const targetVersion = versions.find((v) => v.versionId === versionId);
+  if (!targetVersion) {
+    throw new Error('Generated design version not found.');
+  }
+
+  const now = new Date().toISOString();
+  const nextVersions = versions.map((v) =>
+    v.versionId === versionId
+      ? { ...v, status: 'approved', approvedAt: now }
+      : v,
+  );
+
+  const prevRefs = Array.isArray(target.referenceImages)
+    ? target.referenceImages
+    : [];
+  const hasExistingPrimary = prevRefs.some(
+    (img) => img.isPrimary && img.approved !== false,
+  );
+  const shouldBePrimary = Boolean(setAsPrimary) || !hasExistingPrimary;
+
+  const refEntry = {
+    imageId: targetVersion.imageId,
+    characterId,
+    projectId,
+    fileName: targetVersion.fileName,
+    mimeType: targetVersion.mimeType || 'image/png',
+    size: targetVersion.size || 0,
+    label: targetVersion.label || 'Initial Design',
+    imageUrl: targetVersion.imageUrl,
+    viewType: targetVersion.viewType,
+    versionId: targetVersion.versionId,
+    notes: `AI-generated ${targetVersion.label || 'Character Design'} (${targetVersion.model || targetVersion.provider || 'image provider'})`,
+    isPrimary: shouldBePrimary,
+    approved: true,
+    source: 'ai-generated',
+    createdAt: targetVersion.createdAt || now,
+    approvedAt: now,
+  };
+
+  let nextRefs;
+  const existingRefIndex = prevRefs.findIndex(
+    (img) => img.imageId === targetVersion.imageId,
+  );
+  if (existingRefIndex >= 0) {
+    nextRefs = prevRefs.map((img, idx) => {
+      if (idx === existingRefIndex) {
+        return {
+          ...img,
+          ...refEntry,
+          isPrimary: shouldBePrimary ? true : Boolean(img.isPrimary),
+        };
+      }
+      return setAsPrimary ? { ...img, isPrimary: false } : img;
+    });
+  } else {
+    nextRefs = prevRefs
+      .map((img) => (setAsPrimary ? { ...img, isPrimary: false } : img))
+      .concat(refEntry);
+  }
+
+  const nextApprovedDesignId =
+    targetVersion.viewType === 'initial_design'
+      ? targetVersion.versionId
+      : target.approvedDesignId || null;
+
+  const updatedChar = {
+    ...target,
+    designVersions: nextVersions,
+    referenceImages: nextRefs,
+    approvedDesignId: nextApprovedDesignId,
+    updatedAt: now,
+  };
+
+  const nextList = existing.map((c) => (c.id === characterId ? updatedChar : c));
+  saveCharacterBible(projectId, nextList, target.storyId);
+  return {
+    character: updatedChar,
+    characters: nextList,
+    approvedVersion: nextVersions.find((v) => v.versionId === versionId),
+  };
+}
+
+export function rejectCharacterDesignVersion(
+  projectId,
+  characterId,
+  versionId,
+) {
+  const existing = getCharacterBible(projectId);
+  const target = existing.find((c) => c.id === characterId);
+  if (!target) {
+    throw new Error('Character profile not found.');
+  }
+
+  const versions = Array.isArray(target.designVersions)
+    ? target.designVersions
+    : [];
+  const targetVersion = versions.find((v) => v.versionId === versionId);
+  if (!targetVersion) {
+    throw new Error('Generated design version not found.');
+  }
+
+  const now = new Date().toISOString();
+  const nextVersions = versions.map((v) =>
+    v.versionId === versionId
+      ? { ...v, status: 'rejected', rejectedAt: now }
+      : v,
+  );
+
+  const remainingRefs = (target.referenceImages || []).filter(
+    (img) =>
+      img.versionId !== versionId && img.imageId !== targetVersion.imageId,
+  );
+  const hasPrimary = remainingRefs.some(
+    (img) => img.isPrimary && img.approved !== false,
+  );
+  const normalizedRefs =
+    remainingRefs.length > 0 && !hasPrimary
+      ? remainingRefs.map((img, idx) => ({ ...img, isPrimary: idx === 0 }))
+      : remainingRefs;
+
+  let nextApprovedDesignId = target.approvedDesignId || null;
+  if (nextApprovedDesignId === versionId) {
+    const fallbackApprovedInitial = nextVersions.find(
+      (v) => v.viewType === 'initial_design' && v.status === 'approved',
+    );
+    nextApprovedDesignId = fallbackApprovedInitial
+      ? fallbackApprovedInitial.versionId
+      : null;
+  }
+
+  const updatedChar = {
+    ...target,
+    designVersions: nextVersions,
+    referenceImages: normalizedRefs,
+    approvedDesignId: nextApprovedDesignId,
+    updatedAt: now,
+  };
+
+  const nextList = existing.map((c) => (c.id === characterId ? updatedChar : c));
+  saveCharacterBible(projectId, nextList, target.storyId);
+  return { character: updatedChar, characters: nextList };
+}
+
+export function setPrimaryApprovedReference(projectId, characterId, imageId) {
+  const existing = getCharacterBible(projectId);
+  const target = existing.find((c) => c.id === characterId);
+  if (!target) {
+    throw new Error('Character profile not found.');
+  }
+
+  const targetImage = (target.referenceImages || []).find(
+    (img) => img.imageId === imageId,
+  );
+  if (!targetImage) {
+    throw new Error('Approved reference image not found.');
+  }
+  if (targetImage.approved === false) {
+    throw new Error(
+      'Only an approved reference image can be set as primary.',
+    );
+  }
+
+  return updateCharacterReferenceImage(projectId, characterId, imageId, {
+    isPrimary: true,
+    approved: true,
+  });
+}
+
 export async function deleteCharacterProfile(projectId, characterId) {
   const existing = getCharacterBible(projectId);
   const nextList = existing.filter((c) => c.id !== characterId);
@@ -1004,13 +1277,17 @@ export function buildCharacterConsistencyData(character) {
     personality: getFieldValue(character, 'personalityTraits'),
     abilities: getFieldValue(character, 'abilitiesAndPowers'),
     relationships: getFieldValue(character, 'relationships'),
-    referenceImages: (character.referenceImages || []).map((img) => ({
-      imageId: img.imageId,
-      label: img.label,
-      notes: img.notes,
-      isPrimary: Boolean(img.isPrimary),
-      source: img.source || 'manual',
-    })),
+    referenceImages: (character.referenceImages || [])
+      .filter((img) => img.approved !== false)
+      .map((img) => ({
+        imageId: img.imageId,
+        label: img.label,
+        notes: img.notes,
+        isPrimary: Boolean(img.isPrimary),
+        approved: img.approved !== false,
+        imageUrl: img.imageUrl || null,
+        source: img.source || 'manual',
+      })),
     approved: character.approvalStatus === APPROVAL_STATUSES.APPROVED,
     approvalStatus: character.approvalStatus,
   };

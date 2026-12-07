@@ -33,6 +33,7 @@ export default function GenerationDashboard({
   project,
   story,
   initialFocusPanelId = null,
+  onOpenCharacterReference,
 }) {
   const storyboard = useMemo(
     () => (story ? getProjectStoryboard(project.id, story.storyId) : null),
@@ -444,6 +445,7 @@ export default function GenerationDashboard({
             onPreviewVersion={(p, version, compareVersion) =>
               setPreviewState({ panel: p, version, compareVersion })
             }
+            onOpenCharacterReference={onOpenCharacterReference}
           />
         ))}
       </div>

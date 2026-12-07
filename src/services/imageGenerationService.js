@@ -266,17 +266,73 @@ export function deleteArtworkByProjectId(projectId) {
   }
 }
 
-function blobToBase64(blob) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const result = String(reader.result || '');
-      const commaIndex = result.indexOf(',');
-      resolve(commaIndex >= 0 ? result.slice(commaIndex + 1) : result);
+async function blobToBase64(blob) {
+  if (typeof FileReader !== 'undefined') {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const result = String(reader.result || '');
+        const commaIndex = result.indexOf(',');
+        resolve(commaIndex >= 0 ? result.slice(commaIndex + 1) : result);
+      };
+      reader.onerror = () =>
+        reject(reader.error || new Error('Failed to read image blob.'));
+      reader.readAsDataURL(blob);
+    });
+  }
+  const arrayBuffer = await blob.arrayBuffer();
+  const bytes = new Uint8Array(arrayBuffer);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
+export async function loadReferenceImageBase64(imgMeta) {
+  if (!imgMeta) return null;
+
+  if (imgMeta.base64Data) {
+    return {
+      base64Data: imgMeta.base64Data,
+      mimeType: imgMeta.mimeType || 'image/png',
     };
-    reader.onerror = () => reject(reader.error || new Error('Failed to read image blob.'));
-    reader.readAsDataURL(blob);
-  });
+  }
+
+  if (imgMeta.imageId) {
+    try {
+      const blob = await getReferenceImageBlob(imgMeta.imageId);
+      if (blob) {
+        const base64Data = await blobToBase64(blob);
+        return {
+          base64Data,
+          mimeType: blob.type || imgMeta.mimeType || 'image/png',
+        };
+      }
+    } catch {
+      // Fallback to backend imageUrl when not present in IndexedDB
+    }
+  }
+
+  if (imgMeta.imageUrl && typeof fetch === 'function') {
+    try {
+      const resolvedUrl = resolveGeneratedImageUrl(imgMeta.imageUrl);
+      const res = await fetch(resolvedUrl);
+      if (!res.ok) return null;
+      const contentType =
+        res.headers?.get?.('content-type') || imgMeta.mimeType || 'image/png';
+      const blob = await res.blob();
+      const base64Data = await blobToBase64(blob);
+      return {
+        base64Data,
+        mimeType: blob.type || contentType,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
 }
 
 export async function resolveReferenceImagesForPanel(panel, characterBible) {
@@ -288,27 +344,32 @@ export async function resolveReferenceImagesForPanel(panel, characterBible) {
     );
     if (!bibleEntry?.referenceImages?.length) continue;
 
+    // Only approved character reference images may guide panel generation
+    const approvedRefs = bibleEntry.referenceImages.filter(
+      (img) => img.approved !== false,
+    );
+    if (approvedRefs.length === 0) continue;
+
     // Prioritize primary reference image, plus up to 1 additional view per character
-    const sorted = [...bibleEntry.referenceImages].sort(
+    const sorted = [...approvedRefs].sort(
       (a, b) => Number(Boolean(b.isPrimary)) - Number(Boolean(a.isPrimary)),
     );
 
     for (const imgMeta of sorted.slice(0, 2)) {
       try {
-        const blob = await getReferenceImageBlob(imgMeta.imageId);
-        if (!blob) continue;
-        const base64Data = await blobToBase64(blob);
+        const loaded = await loadReferenceImageBase64(imgMeta);
+        if (!loaded?.base64Data) continue;
         refs.push({
           imageId: imgMeta.imageId,
           characterId: bibleEntry.characterId,
           canonicalName: bibleEntry.canonicalName,
           label: imgMeta.label || 'Front View',
           notes: imgMeta.notes || '',
-          mimeType: blob.type || 'image/png',
-          base64Data,
+          mimeType: loaded.mimeType || 'image/png',
+          base64Data: loaded.base64Data,
         });
       } catch {
-        // Skip unreadable image blob cleanly
+        // Skip unreadable image cleanly
       }
     }
   }
@@ -341,6 +402,21 @@ export async function enqueueImageGeneration(payload) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data?.error || 'Failed to enqueue image generation.');
+  }
+  return data;
+}
+
+export async function enqueueCharacterReferenceGeneration(payload) {
+  const res = await fetch(`${API_BASE_URL}/api/images/character-reference`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(
+      data?.error || 'Failed to enqueue character reference generation.',
+    );
   }
   return data;
 }

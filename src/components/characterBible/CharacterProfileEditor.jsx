@@ -253,7 +253,10 @@ const LINE_ARRAY_KEYS = new Set(['importantEvents', 'importantDialogue']);
 
 export default function CharacterProfileEditor({
   projectId,
+  storyId = null,
+  format = 'Manga',
   character,
+  initialSection = 'identity',
   onBack,
   onSaveProfile,
   onResolveConflict,
@@ -263,8 +266,14 @@ export default function CharacterProfileEditor({
   onAddImageMeta,
   onUpdateImageMeta,
   onRemoveImage,
+  onRecordDesignVersions,
+  onApproveDesignVersion,
+  onRejectDesignVersion,
+  onSetPrimaryApprovedReference,
 }) {
-  const [activeSection, setActiveSection] = useState('identity');
+  const [activeSection, setActiveSection] = useState(
+    () => initialSection || 'identity',
+  );
   const [draft, setDraft] = useState(() => buildInitialDraft(character));
   const [isDirty, setIsDirty] = useState(false);
   const [saveError, setSaveError] = useState('');
@@ -412,6 +421,15 @@ export default function CharacterProfileEditor({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveSection('references')}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#8B5CF6]/50 bg-[#8B5CF6]/15 px-3 py-1.5 text-xs font-medium text-[#F5F5F7] transition-colors hover:bg-[#8B5CF6]/25"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-[#8B5CF6]" />
+            <span>Generate Character Design</span>
+          </button>
+
           <button
             type="button"
             onClick={() =>
@@ -958,12 +976,27 @@ export default function CharacterProfileEditor({
         {activeSection === 'references' && (
           <ReferenceImagesPanel
             projectId={projectId}
+            storyId={storyId}
+            format={format}
             character={character}
             onAddImageMeta={(meta) => onAddImageMeta(character.id, meta)}
             onUpdateImageMeta={(imageId, updates) =>
               onUpdateImageMeta(character.id, imageId, updates)
             }
             onRemoveImage={(imageId) => onRemoveImage(character.id, imageId)}
+            onVersionsRecorded={(versions) =>
+              onRecordDesignVersions?.(character.id, versions)
+            }
+            onApproveDesignVersion={(versionId, options) =>
+              onApproveDesignVersion?.(character.id, versionId, options)
+            }
+            onRejectDesignVersion={(versionId) =>
+              onRejectDesignVersion?.(character.id, versionId)
+            }
+            onSetPrimaryApprovedReference={(imageId) =>
+              onSetPrimaryApprovedReference?.(character.id, imageId)
+            }
+            onJumpToProfileTab={() => setActiveSection('physical')}
           />
         )}
 

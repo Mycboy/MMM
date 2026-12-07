@@ -23,6 +23,7 @@ export default function PanelGenerationCard({
   onSelectActiveVersion,
   onToggleApproveVersion,
   onPreviewVersion,
+  onOpenCharacterReference,
 }) {
   const versions = panelArtworkMeta?.versions || [];
   const activeVersion =
@@ -41,6 +42,7 @@ export default function PanelGenerationCard({
       activeJob.status === 'generating');
 
   const consistencyWarnings = [];
+  const missingReferenceCharacters = [];
   for (const charRef of panel.charactersPresent || []) {
     const bibleEntry = (characterBible || []).find(
       (c) => c.characterId === charRef.characterId,
@@ -56,10 +58,17 @@ export default function PanelGenerationCard({
         `${bibleEntry.canonicalName} profile is unapproved.`,
       );
     }
-    if (!bibleEntry.referenceImages?.length) {
+    const approvedRefs = (bibleEntry.referenceImages || []).filter(
+      (img) => img.approved !== false,
+    );
+    if (approvedRefs.length === 0) {
       consistencyWarnings.push(
-        `${bibleEntry.canonicalName} has no reference image (lower consistency).`,
+        `${bibleEntry.canonicalName} has no approved reference image (lower consistency).`,
       );
+      missingReferenceCharacters.push({
+        characterId: bibleEntry.characterId,
+        canonicalName: bibleEntry.canonicalName,
+      });
     }
   }
 
@@ -127,9 +136,25 @@ export default function PanelGenerationCard({
 
       {/* Consistency warnings */}
       {consistencyWarnings.length > 0 && (
-        <div className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-200">
-          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
-          <span>{consistencyWarnings.join(' ')}</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-200">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+            <span>{consistencyWarnings.join(' ')}</span>
+          </div>
+          {onOpenCharacterReference && missingReferenceCharacters.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {missingReferenceCharacters.map((charItem) => (
+                <button
+                  key={charItem.characterId}
+                  type="button"
+                  onClick={() => onOpenCharacterReference(charItem.characterId)}
+                  className="rounded border border-amber-400/50 bg-amber-500/20 px-2 py-0.5 text-[11px] font-medium text-amber-100 hover:bg-amber-500/30"
+                >
+                  Generate {charItem.canonicalName} Reference
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

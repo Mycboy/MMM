@@ -13,6 +13,7 @@ import {
   hasPendingConflicts,
 } from '../../services/characterBibleService';
 import { getReferenceImageBlob } from '../../services/referenceImageStorage';
+import { resolveGeneratedImageUrl } from '../../services/imageGenerationService';
 import { formatRelativeDate } from '../../services/projectService';
 
 const STATUS_BADGE = {
@@ -35,10 +36,11 @@ export default function CharacterBibleCard({
   onSelect,
   onDelete,
 }) {
+  const approvedRefs = (character.referenceImages || []).filter(
+    (img) => img.approved !== false,
+  );
   const primaryImage =
-    (character.referenceImages || []).find((img) => img.isPrimary) ||
-    character.referenceImages?.[0] ||
-    null;
+    approvedRefs.find((img) => img.isPrimary) || approvedRefs[0] || null;
 
   const [loadedPortrait, setLoadedPortrait] = useState({
     imageId: null,
@@ -46,7 +48,7 @@ export default function CharacterBibleCard({
   });
 
   useEffect(() => {
-    if (!primaryImage?.imageId) return undefined;
+    if (!primaryImage?.imageId || primaryImage?.imageUrl) return undefined;
 
     let active = true;
     let objectUrl = null;
@@ -67,10 +69,11 @@ export default function CharacterBibleCard({
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [primaryImage?.imageId]);
+  }, [primaryImage?.imageId, primaryImage?.imageUrl]);
 
-  const portraitUrl =
-    primaryImage?.imageId && loadedPortrait.imageId === primaryImage.imageId
+  const portraitUrl = primaryImage?.imageUrl
+    ? resolveGeneratedImageUrl(primaryImage.imageUrl)
+    : primaryImage?.imageId && loadedPortrait.imageId === primaryImage.imageId
       ? loadedPortrait.url
       : null;
 
