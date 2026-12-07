@@ -1,3 +1,5 @@
 node_modules
 .env
 *.log
+storage
+generated_images

@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronUp,
   Combine,
+  Image as ImageIcon,
   Loader2,
   MessageSquareQuote,
   Pencil,
@@ -45,6 +46,7 @@ export default function PanelCard({
   onSplitPanel,
   onCombineWithNext,
   onRegeneratePanel,
+  onGenerateArtwork,
   onRemovePanel,
 }) {
   const [showSource, setShowSource] = useState(false);
@@ -159,6 +161,18 @@ export default function PanelCard({
             )}
             <span>{isRegenerating ? 'Regenerating...' : 'Regenerate'}</span>
           </button>
+
+          {onGenerateArtwork && (
+            <button
+              type="button"
+              onClick={() => onGenerateArtwork(panel)}
+              disabled={isRegenerating}
+              className="inline-flex items-center gap-1 rounded bg-[#8B5CF6] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#7C3AED] disabled:opacity-50"
+            >
+              <ImageIcon className="h-3 w-3" />
+              <span>Generate Artwork</span>
+            </button>
+          )}
 
           <button
             type="button"

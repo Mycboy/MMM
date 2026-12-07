@@ -4,6 +4,7 @@ import {
   BookOpen,
   BookOpenCheck,
   Clock,
+  Image as ImageIcon,
   Layers,
   Pencil,
   ScrollText,
@@ -23,6 +24,7 @@ import StoryPreview from '../components/StoryPreview';
 import AnalysisDashboard from '../components/analysis/AnalysisDashboard';
 import CharacterBibleDashboard from '../components/characterBible/CharacterBibleDashboard';
 import StoryboardDashboard from '../components/storyboard/StoryboardDashboard';
+import GenerationDashboard from '../components/generation/GenerationDashboard';
 import { deleteAnalysisByProjectId } from '../services/analysisService';
 import {
   getCharacterBible,
@@ -32,6 +34,10 @@ import {
   deleteStoryboardByProjectId,
   getProjectStoryboard,
 } from '../services/storyboardService';
+import {
+  deleteArtworkByProjectId,
+  getProjectArtworkData,
+} from '../services/imageGenerationService';
 
 const FORMAT_META = {
   manga: {
@@ -78,18 +84,32 @@ function WorkspaceContent({
       ? 'characters'
       : tabParam === 'storyboard'
         ? 'storyboard'
-        : 'story';
+        : tabParam === 'artwork'
+          ? 'artwork'
+          : 'story';
 
-  const setActiveTab = (tab) => {
+  const setActiveTab = (tab, extraParams = {}) => {
     if (tab === 'characters') {
       setCharacterCount(getCharacterBible(project.id).length);
-      setSearchParams({ tab: 'characters' });
+      setSearchParams({ tab: 'characters', ...extraParams });
     } else if (tab === 'storyboard') {
-      setSearchParams({ tab: 'storyboard' });
+      setSearchParams({ tab: 'storyboard', ...extraParams });
+    } else if (tab === 'artwork') {
+      setSearchParams({ tab: 'artwork', ...extraParams });
     } else {
       setSearchParams({});
     }
   };
+
+  const artworkCount = (() => {
+    const aw = story
+      ? getProjectArtworkData(project.id, story.storyId, project.format)
+      : null;
+    if (!aw?.panels) return 0;
+    return Object.values(aw.panels).filter(
+      (p) => (p?.versions?.length || 0) > 0,
+    ).length;
+  })();
 
   const plannedPanelCount = (() => {
     const sb = story ? getProjectStoryboard(project.id, story.storyId) : null;
@@ -107,6 +127,7 @@ function WorkspaceContent({
   const handleImportStory = (parsedStory) => {
     deleteAnalysisByProjectId(project.id);
     deleteStoryboardByProjectId(project.id);
+    deleteArtworkByProjectId(project.id);
     const saved = importStoryForProject({
       projectId: project.id,
       originalFileName: parsedStory.originalFileName,
@@ -135,6 +156,7 @@ function WorkspaceContent({
     deleteStoryByProjectId(project.id);
     deleteAnalysisByProjectId(project.id);
     deleteStoryboardByProjectId(project.id);
+    deleteArtworkByProjectId(project.id);
     setStory(null);
     setIsReplacing(false);
 
@@ -295,6 +317,28 @@ function WorkspaceContent({
               {plannedPanelCount}
             </span>
           </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'artwork'}
+            onClick={() => setActiveTab('artwork')}
+            className={`inline-flex items-center gap-2 rounded-md border px-3.5 py-2 text-xs font-medium transition-colors ${
+              activeTab === 'artwork'
+                ? 'border-[#8B5CF6]/50 bg-[#8B5CF6]/15 text-[#F5F5F7]'
+                : 'border-[#292E39] bg-[#11141B] text-[#9CA3AF] hover:border-[#3A4150] hover:text-[#F5F5F7]'
+            }`}
+          >
+            <ImageIcon
+              className={`h-3.5 w-3.5 ${
+                activeTab === 'artwork' ? 'text-[#8B5CF6]' : 'text-[#9CA3AF]'
+              }`}
+            />
+            <span>Artwork</span>
+            <span className="rounded bg-[#0D0F14] px-1.5 py-0.5 text-[10px] text-[#9CA3AF]">
+              {artworkCount}
+            </span>
+          </button>
         </div>
       </section>
 
@@ -311,6 +355,16 @@ function WorkspaceContent({
           project={project}
           story={story}
           onOpenCharacterBible={() => setActiveTab('characters')}
+          onOpenArtworkPanel={(panel) =>
+            setActiveTab('artwork', panel?.panelId ? { panel: panel.panelId } : {})
+          }
+        />
+      ) : activeTab === 'artwork' ? (
+        <GenerationDashboard
+          key={`artwork-${project.id}-${story?.storyId || 'none'}`}
+          project={project}
+          story={story}
+          initialFocusPanelId={searchParams.get('panel')}
         />
       ) : !story || isReplacing ? (
         <StoryUploader

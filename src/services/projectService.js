@@ -2,6 +2,7 @@ import { deleteStoryByProjectId } from './storyService.js';
 import { deleteAnalysisByProjectId } from './analysisService.js';
 import { deleteCharacterBibleByProjectId } from './characterBibleService.js';
 import { deleteStoryboardByProjectId } from './storyboardService.js';
+import { deleteArtworkByProjectId } from './imageGenerationService.js';
 
 const STORAGE_KEY = 'panelforge_projects';
 
@@ -218,6 +219,7 @@ export function deleteProject(id) {
   deleteAnalysisByProjectId(id);
   deleteCharacterBibleByProjectId(id);
   deleteStoryboardByProjectId(id);
+  deleteArtworkByProjectId(id);
   return nextProjects;
 }
 

@@ -16,6 +16,7 @@ export default function StoryboardEditor({
   onSplitPanel,
   onCombineWithNext,
   onRegeneratePanel,
+  onGenerateArtwork,
   onRemovePanel,
 }) {
   const plannedScenes = orderedScenes.filter(
@@ -120,6 +121,7 @@ export default function StoryboardEditor({
                   onRegeneratePanel={(target) =>
                     onRegeneratePanel(scene, target)
                   }
+                  onGenerateArtwork={onGenerateArtwork}
                   onRemovePanel={(target) =>
                     onRemovePanel(scene.sceneId, target)
                   }

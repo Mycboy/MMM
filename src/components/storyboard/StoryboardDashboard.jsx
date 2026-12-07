@@ -34,6 +34,7 @@ export default function StoryboardDashboard({
   project,
   story,
   onOpenCharacterBible,
+  onOpenArtworkPanel,
 }) {
   const analysisRecord = useMemo(
     () => (story ? getProjectAnalysis(project.id, story.storyId) : null),
@@ -635,6 +636,7 @@ export default function StoryboardDashboard({
         onSplitPanel={handleSplitPanel}
         onCombineWithNext={handleCombinePanels}
         onRegeneratePanel={handleRegenerateSinglePanel}
+        onGenerateArtwork={onOpenArtworkPanel}
         onRemovePanel={(sceneId, panel) =>
           setPanelToRemove({ sceneId, panel })
         }
