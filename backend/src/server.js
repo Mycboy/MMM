@@ -2,6 +2,7 @@ import 'dotenv/config';
 import cors from 'cors';
 import express from 'express';
 import analysisRoutes from './routes/analysisRoutes.js';
+import storyboardRoutes from './routes/storyboardRoutes.js';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
@@ -21,6 +22,7 @@ app.get('/api/health', (req, res) => {
 });
 
 app.use('/api/analysis', analysisRoutes);
+app.use('/api/storyboard', storyboardRoutes);
 
 app.use((err, req, res, _next) => {
   if (err?.type === 'entity.parse.failed') {

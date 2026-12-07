@@ -4,6 +4,7 @@ import {
   BookOpen,
   BookOpenCheck,
   Clock,
+  Layers,
   Pencil,
   ScrollText,
   Trash2,
@@ -21,11 +22,16 @@ import StoryUploader from '../components/StoryUploader';
 import StoryPreview from '../components/StoryPreview';
 import AnalysisDashboard from '../components/analysis/AnalysisDashboard';
 import CharacterBibleDashboard from '../components/characterBible/CharacterBibleDashboard';
+import StoryboardDashboard from '../components/storyboard/StoryboardDashboard';
 import { deleteAnalysisByProjectId } from '../services/analysisService';
 import {
   getCharacterBible,
   syncCharactersFromAnalysis,
 } from '../services/characterBibleService';
+import {
+  deleteStoryboardByProjectId,
+  getProjectStoryboard,
+} from '../services/storyboardService';
 
 const FORMAT_META = {
   manga: {
@@ -66,17 +72,33 @@ function WorkspaceContent({
     () => getCharacterBible(project.id).length,
   );
 
+  const tabParam = searchParams.get('tab');
   const activeTab =
-    searchParams.get('tab') === 'characters' ? 'characters' : 'story';
+    tabParam === 'characters'
+      ? 'characters'
+      : tabParam === 'storyboard'
+        ? 'storyboard'
+        : 'story';
 
   const setActiveTab = (tab) => {
     if (tab === 'characters') {
       setCharacterCount(getCharacterBible(project.id).length);
       setSearchParams({ tab: 'characters' });
+    } else if (tab === 'storyboard') {
+      setSearchParams({ tab: 'storyboard' });
     } else {
       setSearchParams({});
     }
   };
+
+  const plannedPanelCount = (() => {
+    const sb = story ? getProjectStoryboard(project.id, story.storyId) : null;
+    if (!sb?.scenes) return 0;
+    return Object.values(sb.scenes).reduce(
+      (sum, sc) => sum + (sc?.panels?.length || 0),
+      0,
+    );
+  })();
 
   const formatInfo = FORMAT_META[project.format] || FORMAT_META.manga;
   const statusInfo = STATUS_META[project.status] || STATUS_META.draft;
@@ -84,6 +106,7 @@ function WorkspaceContent({
 
   const handleImportStory = (parsedStory) => {
     deleteAnalysisByProjectId(project.id);
+    deleteStoryboardByProjectId(project.id);
     const saved = importStoryForProject({
       projectId: project.id,
       originalFileName: parsedStory.originalFileName,
@@ -111,6 +134,7 @@ function WorkspaceContent({
   const handleRemoveStory = () => {
     deleteStoryByProjectId(project.id);
     deleteAnalysisByProjectId(project.id);
+    deleteStoryboardByProjectId(project.id);
     setStory(null);
     setIsReplacing(false);
 
@@ -249,6 +273,28 @@ function WorkspaceContent({
               {characterCount}
             </span>
           </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'storyboard'}
+            onClick={() => setActiveTab('storyboard')}
+            className={`inline-flex items-center gap-2 rounded-md border px-3.5 py-2 text-xs font-medium transition-colors ${
+              activeTab === 'storyboard'
+                ? 'border-[#8B5CF6]/50 bg-[#8B5CF6]/15 text-[#F5F5F7]'
+                : 'border-[#292E39] bg-[#11141B] text-[#9CA3AF] hover:border-[#3A4150] hover:text-[#F5F5F7]'
+            }`}
+          >
+            <Layers
+              className={`h-3.5 w-3.5 ${
+                activeTab === 'storyboard' ? 'text-[#8B5CF6]' : 'text-[#9CA3AF]'
+              }`}
+            />
+            <span>Storyboard</span>
+            <span className="rounded bg-[#0D0F14] px-1.5 py-0.5 text-[10px] text-[#9CA3AF]">
+              {plannedPanelCount}
+            </span>
+          </button>
         </div>
       </section>
 
@@ -258,6 +304,13 @@ function WorkspaceContent({
           key={`bible-${project.id}-${bibleVersion}`}
           projectId={project.id}
           story={story}
+        />
+      ) : activeTab === 'storyboard' ? (
+        <StoryboardDashboard
+          key={`storyboard-${project.id}-${story?.storyId || 'none'}`}
+          project={project}
+          story={story}
+          onOpenCharacterBible={() => setActiveTab('characters')}
         />
       ) : !story || isReplacing ? (
         <StoryUploader
